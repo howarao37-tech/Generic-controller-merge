@@ -12,29 +12,7 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
       - name: Fetch and patch clean joyncon_native.cpp
-        run: |
-          python3 -c '
-          import urllib.request
-          url = "https://" + "raw.githubusercontent.com" + "/easton57/JoynCon/main/app/src/main/cpp/joyncon_native.cpp"
-          s = urllib.request.urlopen(url).read().decode("utf-8")
-          s = s.replace("int wantProduct = (role == ROLE_LEFT) ? PRODUCT_JOYCON_L : PRODUCT_JOYCON_R;", "")
-          old = "if (id.vendor != VENDOR_NINTENDO || id.product != wantProduct) {\n            close(fd);\n            continue;\n        }"
-          new = """if (id.vendor == 0x0ee2 && id.product == 0x0001) { close(fd); continue; }
-                  std::string dn(256, 0);
-                  int nlen = ioctl(fd, EVIOCGNAME(255), &dn.front());
-                  dn.resize(nlen > 0 ? strlen(dn.c_str()) : 0);
-                  for (auto &ch : dn) ch = std::tolower(ch);
-                  if (dn.find("joyncon virtual") != std::string::npos) { close(fd); continue; }
-                  int det = -1;
-                  if (id.vendor == VENDOR_NINTENDO && id.product == PRODUCT_JOYCON_L) det = ROLE_LEFT;
-                  else if (id.vendor == VENDOR_NINTENDO && id.product == PRODUCT_JOYCON_R) det = ROLE_RIGHT;
-                  else if (dn == "atom r" || dn.find("right") != std::string::npos || dn.find("(r)") != std::string::npos) det = ROLE_RIGHT;
-                  else if (dn == "atom l" || dn == "turtle beach atom" || dn.find("left") != std::string::npos || dn.find("(l)") != std::string::npos) det = ROLE_LEFT;
-                  if (det != -1 && det != role) { close(fd); continue; }"""
-          assert old in s, "Anchor not found"
-          s = s.replace(old, new, 1)
-          open("app/src/main/cpp/joyncon_native.cpp", "w").write(s)
-          '
+        run: python3 -c 'import urllib.request; u="https://raw.githubusercontent."+"com/easton57/JoynCon/main/app/src/main/cpp/joyncon_native.cpp"; s=urllib.request.urlopen(u).read().decode(); s=s.replace("int wantProduct = (role == ROLE_LEFT) ? PRODUCT_JOYCON_L : PRODUCT_JOYCON_R;",""); o="if (id.vendor != VENDOR_NINTENDO || id.product != wantProduct) {\n            close(fd);\n            continue;\n        }"; n="if(id.vendor==0x0ee2&&id.product==0x0001){close(fd);continue;} std::string dn(256,0); int nl=ioctl(fd,EVIOCGNAME(255),&dn.front()); dn.resize(nl>0?strlen(dn.c_str()):0); for(auto &c:dn)c=std::tolower(c); if(dn.find(\"joyncon virtual\")!=std::string::npos){close(fd);continue;} int det=-1; if(id.vendor==VENDOR_NINTENDO&&id.product==PRODUCT_JOYCON_L)det=ROLE_LEFT; else if(id.vendor==VENDOR_NINTENDO&&id.product==PRODUCT_JOYCON_R)det=ROLE_RIGHT; else if(dn==\"atom r\"||dn.find(\"right\")!=std::string::npos||dn.find(\"(r)\")!=std::string::npos)det=ROLE_RIGHT; else if(dn==\"atom l\"||dn==\"turtle beach atom\"||dn.find(\"left\")!=std::string::npos||dn.find(\"(l)\")!=std::string::npos)det=ROLE_LEFT; if(det!=-1&&det!=role){close(fd);continue;}"; assert o in s; open("app/src/main/cpp/joyncon_native.cpp","w").write(s.replace(o,n,1))'
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
       - name: Build Debug APK
@@ -44,4 +22,3 @@ jobs:
         with:
           name: Generic-Controller-Merge-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-concurrency: 
