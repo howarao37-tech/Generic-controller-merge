@@ -261,20 +261,20 @@ std::string enumerate_codes_json(int fd) {
     std::ostringstream out;
     out << "[";
     bool first = true;
-    unsigned char keybits = {0};
-    if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keybits)), keybits) >= 0) {
+    std::vector<unsigned char> keybits(96, 0);
+    if (ioctl(fd, EVIOCGBIT(EV_KEY, keybits.size()), keybits.data()) >= 0) {
         for (int code = 0; code < 768; code++) {
-            if ((keybits[code / 8] >> (code % 8)) & 1) {
+            if ((keybits.at(code / 8) >> (code % 8)) & 1) {
                 if (!first) out << ",";
                 first = false;
                 out << "{\"type\":\"KEY\",\"code\":" << code << ",\"name\":\"" << json_escape(key_name(code)) << "\"}";
             }
         }
     }
-    unsigned char absbits = {0};
-    if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(absbits)), absbits) >= 0) {
+    std::vector<unsigned char> absbits(8, 0);
+    if (ioctl(fd, EVIOCGBIT(EV_ABS, absbits.size()), absbits.data()) >= 0) {
         for (int code = 0; code < 64; code++) {
-            if ((absbits[code / 8] >> (code % 8)) & 1) {
+            if ((absbits.at(code / 8) >> (code % 8)) & 1) {
                 if (!first) out << ",";
                 first = false;
                 out << "{\"type\":\"ABS\",\"code\":" << code << ",\"name\":\"" << json_escape(abs_name(code)) << "\"}";
@@ -285,5 +285,5 @@ std::string enumerate_codes_json(int fd) {
     return out.str();
 }
 
-bool has_gamepad_key(const unsigned char (&keybits)) {
+bool has_gamepad_key(const std::vector<unsigned char> &keybits) {
     auto test_bit = [&](int code) {
