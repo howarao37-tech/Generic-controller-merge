@@ -11,7 +11,7 @@ jobs:
           java-version: '17'
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-      - name: Fetch and patch clean joyncon_native.cpp
+      - name: Configure Unified Xbox Wireless Controller
         run: |
           python3 - << 'EOF'
           import urllib.request
@@ -19,23 +19,49 @@ jobs:
           s = urllib.request.urlopen(u).read().decode()
           s = s.replace("int wantProduct = (role == ROLE_LEFT) ? PRODUCT_JOYCON_L : PRODUCT_JOYCON_R;", "")
           old = "if (id.vendor != VENDOR_NINTENDO || id.product != wantProduct) {\n            close(fd);\n            continue;\n        }"
-          new = '''if (id.vendor == 0x0ee2 && id.product == 0x0001) { close(fd); continue; }
+          new = '''if (id.vendor == 0x045e && id.product == 0x0b13) { close(fd); continue; }
                   if (ioctl(fd, EVIOCGRAB, 1) < 0) { close(fd); continue; }
                   ioctl(fd, EVIOCGRAB, 0);
                   std::string dn(256, 0);
                   int nlen = ioctl(fd, EVIOCGNAME(255), &dn.front());
                   dn.resize(nlen > 0 ? strlen(dn.c_str()) : 0);
                   for (auto &ch : dn) ch = std::tolower(ch);
-                  if (dn.find("joyncon virtual") != std::string::npos) { close(fd); continue; }
+                  if (dn.find("xbox wireless controller") != std::string::npos || dn.find("joyncon virtual") != std::string::npos) { close(fd); continue; }
                   int det = -1;
                   if (id.vendor == VENDOR_NINTENDO && id.product == PRODUCT_JOYCON_L) det = ROLE_LEFT;
                   else if (id.vendor == VENDOR_NINTENDO && id.product == PRODUCT_JOYCON_R) det = ROLE_RIGHT;
                   else if (dn == "atom r" || dn.find("right") != std::string::npos || dn.find("(r)") != std::string::npos) det = ROLE_RIGHT;
                   else if (dn == "atom l" || dn == "turtle beach atom" || dn.find("left") != std::string::npos || dn.find("(l)") != std::string::npos) det = ROLE_LEFT;
                   if (det != -1 && det != role) { close(fd); continue; }'''
-          assert old in s, "Anchor not found"
+          assert old in s, "Device filter anchor not found"
           s = s.replace(old, new, 1)
+          abs_old = "void handle_abs(int role, int code, int value, DeviceCtx &ctx) {"
+          abs_new = '''void handle_abs(int role, int code, int value, DeviceCtx &ctx) {
+              if (code == ABS_HAT0X) { g_dpad_left = value < 0; g_dpad_right = value > 0; update_hat_x(); return; }
+              if (code == ABS_HAT0Y) { g_dpad_up = value < 0; g_dpad_down = value > 0; update_hat_y(); return; }'''
+          assert abs_old in s, "ABS anchor not found"
+          s = s.replace(abs_old, abs_new, 1)
+          trig_old = "    double norm = (double) (value - minIn) / (double) (maxIn - minIn);"
+          trig_new = '''    if (spec.kind == OutKind::TRIGGER_L_AXIS || spec.kind == OutKind::TRIGGER_R_AXIS) {
+                  double tn = (double) (value - minIn) / (double) (maxIn - minIn);
+                  if (tn < 0.0) tn = 0.0; if (tn > 1.0) tn = 1.0;
+                  emit(EV_ABS, (spec.kind == OutKind::TRIGGER_L_AXIS) ? ABS_Z : ABS_RZ, (int) std::lround(tn * 255.0));
+                  emit(EV_SYN, SYN_REPORT, 0);
+                  return;
+              }
+              double norm = (double) (value - minIn) / (double) (maxIn - minIn);'''
+          assert trig_old in s, "Trigger anchor not found"
+          s = s.replace(trig_old, trig_new, 1)
+          s = s.replace("{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}", "{ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y}")
+          s = s.replace("usetup.id.bustype = BUS_VIRTUAL;", "usetup.id.bustype = BUS_BLUETOOTH;")
+          s = s.replace("usetup.id.vendor = 0x0ee2;", "usetup.id.vendor = 0x045e;")
+          s = s.replace("usetup.id.product = 0x0001;", "usetup.id.product = 0x0b13;")
+          s = s.replace('"JoynCon Virtual Gamepad"', '"Xbox Wireless Controller"')
           open("app/src/main/cpp/joyncon_native.cpp", "w").write(s)
+          kp = "app/src/main/kotlin/com/eastonseidel/joyncon/joycon/JoyConIds.kt"
+          ks = open(kp).read()
+          ks = ks.replace("0x0ee2", "0x045e").replace("0x0001", "0x0b13").replace('"JoynCon Virtual"', '"Xbox Wireless Controller"')
+          open(kp, "w").write(ks)
           EOF
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
