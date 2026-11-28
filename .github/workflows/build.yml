@@ -124,7 +124,7 @@ jobs:
               for (int i = 0; i \x3c 6; i++) {
                   if (g_devs\x5bi\x5d.fd.load() \x3c 0) continue;
                   if (!first) out \x3c\x3c ","; first = false;
-                  out \x3c\x3c "\"" \x3c\x3c (i == 0 ? "left" : "right") \x3c\x3c "\":{\"name\":\"" \x3c\x3c json_escape(g_devs\x5bi\x5d.name) \x3c\x3c "\",\"codes\":" \x3c\x3c g_devs\x5bi\x5d.rawCodesJson \x3c\x3c "}";
+                  out \x3c\x3c "\x22" \x3c\x3c (i == 0 ? "left" : "right") \x3c\x3c "\x22:{\x22name\x22:\x22" \x3c\x3c json_escape(g_devs\x5bi\x5d.name) \x3c\x3c "\x22,\x22codes\x22:" \x3c\x3c g_devs\x5bi\x5d.rawCodesJson \x3c\x3c "}";
                   if (i \x3e= 1) break;
               }
               out \x3c\x3c "}"; return env-\x3eNewStringUTF(out.str().c_str());
@@ -161,9 +161,9 @@ jobs:
               int grabbedCount = 0; std::string names;
               for (int i = 0; i \x3c 6; i++) if (g_devs\x5bi\x5d.grabbed.load()) { if (!names.empty()) names += " + "; names += g_devs\x5bi\x5d.name; grabbedCount++; }
               std::ostringstream out; out \x3c\x3c "{";
-              out \x3c\x3c "\"left\":{\"grabbed\":" \x3c\x3c (grabbedCount \x3e= 1 ? "true" : "false") \x3c\x3c ",\"name\":\"" \x3c\x3c json_escape(names) \x3c\x3c "\",\"rawCodes\":\x5b\x5d},";
-              out \x3c\x3c "\"right\":{\"grabbed\":" \x3c\x3c (grabbedCount \x3e= 2 ? "true" : "false") \x3c\x3c ",\"name\":\"" \x3c\x3c json_escape(names) \x3c\x3c "\",\"rawCodes\":\x5b\x5d},";
-              out \x3c\x3c "\"uinputActive\":" \x3c\x3c (g_uinput_active.load() ? "true" : "false") \x3c\x3c ",\"detail\":\"Grabbed nodes: " \x3c\x3c grabbedCount \x3c\x3c "\"";
+              out \x3c\x3c "\x22left\x22:{\x22grabbed\x22:" \x3c\x3c (grabbedCount \x3e= 1 ? "true" : "false") \x3c\x3c ",\x22name\x22:\x22" \x3c\x3c json_escape(names) \x3c\x3c "\x22,\x22rawCodes\x22:\x5b\x5d},";
+              out \x3c\x3c "\x22right\x22:{\x22grabbed\x22:" \x3c\x3c (grabbedCount \x3e= 2 ? "true" : "false") \x3c\x3c ",\x22name\x22:\x22" \x3c\x3c json_escape(names) \x3c\x3c "\x22,\x22rawCodes\x22:\x5b\x5d},";
+              out \x3c\x3c "\x22uinputActive\x22:" \x3c\x3c (g_uinput_active.load() ? "true" : "false") \x3c\x3c ",\x22detail\x22:\x22Grabbed nodes: " \x3c\x3c grabbedCount \x3c\x3c "\x22";
               out \x3c\x3c "}"; return env-\x3eNewStringUTF(out.str().c_str());
           }
           } // extern "C"
