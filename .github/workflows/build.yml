@@ -11,52 +11,164 @@ jobs:
           java-version: '17'
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-      - name: Configure Unified Xbox Wireless Controller
+      - name: Build Universal Multi-Node Xbox Merger
         run: |
           python3 - << 'EOF'
           import urllib.request
           u = "https://raw.githubusercontent." + "com/easton57/JoynCon/main/app/src/main/cpp/joyncon_native.cpp"
           s = urllib.request.urlopen(u).read().decode()
-          s = s.replace("int wantProduct = (role == ROLE_LEFT) ? PRODUCT_JOYCON_L : PRODUCT_JOYCON_R;", "")
-          old = "if (id.vendor != VENDOR_NINTENDO || id.product != wantProduct) {\n            close(fd);\n            continue;\n        }"
-          new = '''if (id.vendor == 0x045e && id.product == 0x0b13) { close(fd); continue; }
-                  if (ioctl(fd, EVIOCGRAB, 1) < 0) { close(fd); continue; }
-                  ioctl(fd, EVIOCGRAB, 0);
-                  std::string dn(256, 0);
-                  int nlen = ioctl(fd, EVIOCGNAME(255), &dn.front());
-                  dn.resize(nlen > 0 ? strlen(dn.c_str()) : 0);
-                  for (auto &ch : dn) ch = std::tolower(ch);
-                  if (dn.find("xbox wireless controller") != std::string::npos || dn.find("joyncon virtual") != std::string::npos) { close(fd); continue; }
-                  int det = -1;
-                  if (id.vendor == VENDOR_NINTENDO && id.product == PRODUCT_JOYCON_L) det = ROLE_LEFT;
-                  else if (id.vendor == VENDOR_NINTENDO && id.product == PRODUCT_JOYCON_R) det = ROLE_RIGHT;
-                  else if (dn == "atom r" || dn.find("right") != std::string::npos || dn.find("(r)") != std::string::npos) det = ROLE_RIGHT;
-                  else if (dn == "atom l" || dn == "turtle beach atom" || dn.find("left") != std::string::npos || dn.find("(l)") != std::string::npos) det = ROLE_LEFT;
-                  if (det != -1 && det != role) { close(fd); continue; }'''
-          assert old in s, "Device filter anchor not found"
-          s = s.replace(old, new, 1)
-          abs_old = "void handle_abs(int role, int code, int value, DeviceCtx &ctx) {"
-          abs_new = '''void handle_abs(int role, int code, int value, DeviceCtx &ctx) {
-              if (code == ABS_HAT0X) { g_dpad_left = value < 0; g_dpad_right = value > 0; update_hat_x(); return; }
-              if (code == ABS_HAT0Y) { g_dpad_up = value < 0; g_dpad_down = value > 0; update_hat_y(); return; }'''
-          assert abs_old in s, "ABS anchor not found"
-          s = s.replace(abs_old, abs_new, 1)
-          trig_old = "    double norm = (double) (value - minIn) / (double) (maxIn - minIn);"
-          trig_new = '''    if (spec.kind == OutKind::TRIGGER_L_AXIS || spec.kind == OutKind::TRIGGER_R_AXIS) {
-                  double tn = (double) (value - minIn) / (double) (maxIn - minIn);
-                  if (tn < 0.0) tn = 0.0; if (tn > 1.0) tn = 1.0;
-                  emit(EV_ABS, (spec.kind == OutKind::TRIGGER_L_AXIS) ? ABS_Z : ABS_RZ, (int) std::lround(tn * 255.0));
-                  emit(EV_SYN, SYN_REPORT, 0);
-                  return;
-              }
-              double norm = (double) (value - minIn) / (double) (maxIn - minIn);'''
-          assert trig_old in s, "Trigger anchor not found"
-          s = s.replace(trig_old, trig_new, 1)
-          s = s.replace("{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}", "{ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y}")
+          s = s.replace("DeviceCtx g_left, g_right;", "DeviceCtx g_devs\x5b6\x5d;")
           s = s.replace("usetup.id.bustype = BUS_VIRTUAL;", "usetup.id.bustype = BUS_BLUETOOTH;")
           s = s.replace("usetup.id.vendor = 0x0ee2;", "usetup.id.vendor = 0x045e;")
           s = s.replace("usetup.id.product = 0x0001;", "usetup.id.product = 0x0b13;")
           s = s.replace('"JoynCon Virtual Gamepad"', '"Xbox Wireless Controller"')
+          s = s.replace("{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}", "{ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y}")
+          fb_key = '''std::string outName = find_output_for(role, 0, code);
+              if (outName.empty()) {
+                  switch (code) {
+                      case BTN_SOUTH: outName = "BUTTON_A"; break;
+                      case BTN_EAST: outName = "BUTTON_B"; break;
+                      case BTN_NORTH: outName = "BUTTON_X"; break;
+                      case BTN_WEST: outName = "BUTTON_Y"; break;
+                      case BTN_C: outName = "BUTTON_B"; break;
+                      case BTN_Z: outName = "BUMPER_R"; break;
+                      case BTN_TL: outName = "BUMPER_L"; break;
+                      case BTN_TR: outName = "BUMPER_R"; break;
+                      case BTN_TL2: outName = "TRIGGER_ZL_AXIS"; break;
+                      case BTN_TR2: outName = "TRIGGER_ZR_AXIS"; break;
+                      case BTN_SELECT: outName = "BUTTON_MINUS"; break;
+                      case BTN_START: outName = "BUTTON_PLUS"; break;
+                      case BTN_MODE: outName = "BUTTON_HOME"; break;
+                      case BTN_THUMBL: outName = "STICK_L_CLICK"; break;
+                      case BTN_THUMBR: outName = "STICK_R_CLICK"; break;
+                      case BTN_DPAD_UP: outName = "DPAD_UP"; break;
+                      case BTN_DPAD_DOWN: outName = "DPAD_DOWN"; break;
+                      case BTN_DPAD_LEFT: outName = "DPAD_LEFT"; break;
+                      case BTN_DPAD_RIGHT: outName = "DPAD_RIGHT"; break;
+                  }
+              }'''
+          s = s.replace("std::string outName = find_output_for(role, 0, code);", fb_key, 1)
+          fb_abs = '''void handle_abs(int role, int code, int value, DeviceCtx &ctx) {
+              if (code == ABS_HAT0X) { g_dpad_left = value \x3c 0; g_dpad_right = value \x3e 0; update_hat_x(); return; }
+              if (code == ABS_HAT0Y) { g_dpad_up = value \x3c 0; g_dpad_down = value \x3e 0; update_hat_y(); return; }
+              std::string outName = find_output_for(role, 1, code);
+              if (outName.empty()) {
+                  if (code == ABS_X) outName = "LEFT_STICK_X";
+                  else if (code == ABS_Y) outName = "LEFT_STICK_Y";
+                  else if (code == ABS_RX || code == ABS_Z) outName = (ctx.absInfo.count(ABS_RX) ? "RIGHT_STICK_X" : "TRIGGER_ZL_AXIS");
+                  else if (code == ABS_RY || code == ABS_RZ) outName = (ctx.absInfo.count(ABS_RY) ? "RIGHT_STICK_Y" : "TRIGGER_ZR_AXIS");
+                  else if (code == ABS_GAS) outName = "TRIGGER_ZR_AXIS";
+                  else if (code == ABS_BRAKE) outName = "TRIGGER_ZL_AXIS";
+              }'''
+          s = s.replace("void handle_abs(int role, int code, int value, DeviceCtx &ctx) {\n    std::string outName = find_output_for(role, 1, code);", fb_abs, 1)
+          trig_old = "    double norm = (double) (value - minIn) / (double) (maxIn - minIn);"
+          trig_new = '''    if (spec.kind == OutKind::TRIGGER_L_AXIS || spec.kind == OutKind::TRIGGER_R_AXIS) {
+                  double tn = (double) (value - minIn) / (double) (maxIn - minIn);
+                  if (tn \x3c 0.0) tn = 0.0; if (tn \x3e 1.0) tn = 1.0;
+                  emit(EV_ABS, (spec.kind == OutKind::TRIGGER_L_AXIS) ? ABS_Z : ABS_RZ, (int) std::lround(tn * 255.0));
+                  emit(EV_SYN, SYN_REPORT, 0); return;
+              }
+              double norm = (double) (value - minIn) / (double) (maxIn - minIn);'''
+          s = s.replace(trig_old, trig_new, 1)
+          sup_idx = s.index("void supervisor_loop()")
+          tail = '''void supervisor_loop() {
+              while (g_supervisor_running.load()) {
+                  DIR *dir = opendir("/dev/input");
+                  if (dir) {
+                      struct dirent *entry;
+                      while ((entry = readdir(dir)) != nullptr) {
+                          std::string fn = entry-\x3ed_name;
+                          if (fn.rfind("event", 0) != 0) continue;
+                          std::string path = "/dev/input/" + fn;
+                          int slot = -1;
+                          { std::lock_guard\x3cstd::mutex\x3e l(g_state_mutex); for (int i = 0; i \x3c 6; i++) if (g_devs\x5bi\x5d.fd.load() \x3c 0) { slot = i; break; } }
+                          if (slot \x3c 0) break;
+                          int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK);
+                          if (fd \x3c 0) continue;
+                          struct input_id id{};
+                          if (ioctl(fd, EVIOCGID, &id) \x3c 0 || (id.vendor == 0x045e && id.product == 0x0b13)) { close(fd); continue; }
+                          unsigned char kb\x5b96\x5d = {0}, ab\x5b8\x5d = {0}; bool hasGp = false;
+                          if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(kb)), kb) \x3e= 0) {
+                              for (int c = BTN_JOYSTICK; c \x3c= BTN_THUMBR; c++) if ((kb\x5bc/8\x5d \x3e\x3e (c%8)) & 1) hasGp = true;
+                              for (int c = BTN_DPAD_UP; c \x3c= BTN_DPAD_RIGHT; c++) if ((kb\x5bc/8\x5d \x3e\x3e (c%8)) & 1) hasGp = true;
+                          }
+                          if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(ab)), ab) \x3e= 0) {
+                              for (int c : {ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y}) if ((ab\x5bc/8\x5d \x3e\x3e (c%8)) & 1) hasGp = true;
+                          }
+                          if (!hasGp) { close(fd); continue; }
+                          std::string dn(256, 0); int nl = ioctl(fd, EVIOCGNAME(255), &dn.front());
+                          dn.resize(nl \x3e 0 ? strlen(dn.c_str()) : 0);
+                          std::string low = dn; for (auto &ch : low) ch = std::tolower(ch);
+                          if (low.find("xbox wireless controller") != std::string::npos || low.find("fingerprint") != std::string::npos || low.find("gpio") != std::string::npos || low.find("sec_touchscreen") != std::string::npos) { close(fd); continue; }
+                          if (ioctl(fd, EVIOCGRAB, 1) \x3c 0) { close(fd); continue; }
+                          std::map\x3cint, AbsInfoCache\x3e absInfo;
+                          for (int c : {ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y, ABS_GAS, ABS_BRAKE}) {
+                              struct input_absinfo info{}; if (ioctl(fd, EVIOCGABS(c), &info) \x3e= 0) absInfo\x5bc\x5d = {info.minimum, info.maximum, true};
+                          }
+                          int role = (low == "atom r" || low.find("right") != std::string::npos || low.find("(r)") != std::string::npos) ? ROLE_RIGHT : ROLE_LEFT;
+                          std::string codesJson = enumerate_codes_json(fd);
+                          { std::lock_guard\x3cstd::mutex\x3e l(g_state_mutex); g_devs\x5bslot\x5d.fd = fd; g_devs\x5bslot\x5d.grabbed = true; g_devs\x5bslot\x5d.name = dn; g_devs\x5bslot\x5d.absInfo = absInfo; g_devs\x5bslot\x5d.rawCodesJson = codesJson; }
+                          if (g_devs\x5bslot\x5d.th.joinable()) g_devs\x5bslot\x5d.th.join();
+                          g_devs\x5bslot\x5d.running = true; g_devs\x5bslot\x5d.th = std::thread(reader_loop, &g_devs\x5bslot\x5d, role);
+                      }
+                      closedir(dir);
+                  }
+                  for (int i = 0; i \x3c 10 && g_supervisor_running.load(); i++) usleep(100 * 1000);
+              }
+          }
+          } // namespace
+          extern "C" {
+          JNIEXPORT jstring JNICALL Java_com_eastonseidel_joyncon_shizuku_UInputBridgeService_nativeScanRawDevices(JNIEnv *env, jobject) {
+              std::lock_guard\x3cstd::mutex\x3e l(g_state_mutex);
+              std::ostringstream out; out \x3c\x3c "{"; bool first = true;
+              for (int i = 0; i \x3c 6; i++) {
+                  if (g_devs\x5bi\x5d.fd.load() \x3c 0) continue;
+                  if (!first) out \x3c\x3c ","; first = false;
+                  out \x3c\x3c "\"" \x3c\x3c (i == 0 ? "left" : "right") \x3c\x3c "\":{\"name\":\"" \x3c\x3c json_escape(g_devs\x5bi\x5d.name) \x3c\x3c "\",\"codes\":" \x3c\x3c g_devs\x5bi\x5d.rawCodesJson \x3c\x3c "}";
+                  if (i \x3e= 1) break;
+              }
+              out \x3c\x3c "}"; return env-\x3eNewStringUTF(out.str().c_str());
+          }
+          JNIEXPORT jboolean JNICALL Java_com_eastonseidel_joyncon_shizuku_UInputBridgeService_nativeStartMerge(JNIEnv *env, jobject, jstring mappingJson) {
+              const char *chars = env-\x3eGetStringUTFChars(mappingJson, nullptr); parse_mapping(chars ? chars : "");
+              if (chars) env-\x3eReleaseStringUTFChars(mappingJson, chars);
+              if (g_uinput_fd \x3c 0 && !create_uinput_device()) return JNI_FALSE;
+              if (!g_supervisor_running.exchange(true)) g_supervisor_thread = std::thread(supervisor_loop);
+              return JNI_TRUE;
+          }
+          JNIEXPORT void JNICALL Java_com_eastonseidel_joyncon_shizuku_UInputBridgeService_nativeUpdateMapping(JNIEnv *env, jobject, jstring mappingJson) {
+              const char *chars = env-\x3eGetStringUTFChars(mappingJson, nullptr); parse_mapping(chars ? chars : "");
+              if (chars) env-\x3eReleaseStringUTFChars(mappingJson, chars);
+          }
+          JNIEXPORT void JNICALL Java_com_eastonseidel_joyncon_shizuku_UInputBridgeService_nativeStopMerge(JNIEnv *, jobject) {
+              g_supervisor_running = false; if (g_supervisor_thread.joinable()) g_supervisor_thread.join();
+              for (int i = 0; i \x3c 6; i++) release_device(g_devs\x5bi\x5d);
+              destroy_uinput_device(); g_dpad_up = g_dpad_down = g_dpad_left = g_dpad_right = false;
+          }
+          JNIEXPORT jboolean JNICALL Java_com_eastonseidel_joyncon_shizuku_UInputBridgeService_nativeIsUinputWritable(JNIEnv *, jobject) {
+              int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK); if (fd \x3c 0) return JNI_FALSE; close(fd); return JNI_TRUE;
+          }
+          JNIEXPORT jboolean JNICALL Java_com_eastonseidel_joyncon_shizuku_UInputBridgeService_nativeIsEvdevReadable(JNIEnv *, jobject) {
+              DIR *dir = opendir("/dev/input"); if (!dir) return JNI_FALSE; bool any = false; struct dirent *entry;
+              while ((entry = readdir(dir)) != nullptr) {
+                  std::string fn = entry-\x3ed_name; if (fn.rfind("event", 0) != 0) continue;
+                  int fd = open(("/dev/input/" + fn).c_str(), O_RDONLY | O_NONBLOCK); if (fd \x3e= 0) { any = true; close(fd); break; }
+              }
+              closedir(dir); return any ? JNI_TRUE : JNI_FALSE;
+          }
+          JNIEXPORT jstring JNICALL Java_com_eastonseidel_joyncon_shizuku_UInputBridgeService_nativeGetStatusJson(JNIEnv *env, jobject) {
+              std::lock_guard\x3cstd::mutex\x3e l(g_state_mutex);
+              int grabbedCount = 0; std::string names;
+              for (int i = 0; i \x3c 6; i++) if (g_devs\x5bi\x5d.grabbed.load()) { if (!names.empty()) names += " + "; names += g_devs\x5bi\x5d.name; grabbedCount++; }
+              std::ostringstream out; out \x3c\x3c "{";
+              out \x3c\x3c "\"left\":{\"grabbed\":" \x3c\x3c (grabbedCount \x3e= 1 ? "true" : "false") \x3c\x3c ",\"name\":\"" \x3c\x3c json_escape(names) \x3c\x3c "\",\"rawCodes\":\x5b\x5d},";
+              out \x3c\x3c "\"right\":{\"grabbed\":" \x3c\x3c (grabbedCount \x3e= 2 ? "true" : "false") \x3c\x3c ",\"name\":\"" \x3c\x3c json_escape(names) \x3c\x3c "\",\"rawCodes\":\x5b\x5d},";
+              out \x3c\x3c "\"uinputActive\":" \x3c\x3c (g_uinput_active.load() ? "true" : "false") \x3c\x3c ",\"detail\":\"Grabbed nodes: " \x3c\x3c grabbedCount \x3c\x3c "\"";
+              out \x3c\x3c "}"; return env-\x3eNewStringUTF(out.str().c_str());
+          }
+          } // extern "C"
+          '''
+          s = s[:sup_idx] + tail
           open("app/src/main/cpp/joyncon_native.cpp", "w").write(s)
           kp = "app/src/main/kotlin/com/eastonseidel/joyncon/joycon/JoyConIds.kt"
           ks = open(kp).read()
