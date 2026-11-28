@@ -11,6 +11,47 @@ jobs:
           java-version: '17'
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+      - name: Restore C++ template brackets
+        run: |
+          python3 -c '
+          p = "app/src/main/cpp/joyncon_native.cpp"
+          s = open(p).read()
+          fixes = [
+            ("#include jni.h", "#include \x3cjni.h\x3e"),
+            ("#include android/log.h", "#include \x3candroid/log.h\x3e"),
+            ("#include linux/input.h", "#include \x3clinux/input.h\x3e"),
+            ("#include linux/uinput.h", "#include \x3clinux/uinput.h\x3e"),
+            ("#include dirent.h", "#include \x3cdirent.h\x3e"),
+            ("#include fcntl.h", "#include \x3cfcntl.h\x3e"),
+            ("#include unistd.h", "#include \x3cunistd.h\x3e"),
+            ("#include sys/ioctl.h", "#include \x3csys/ioctl.h\x3e"),
+            ("#include poll.h", "#include \x3cpoll.h\x3e"),
+            ("#include cerrno", "#include \x3ccerrno\x3e"),
+            ("#include cstring", "#include \x3ccstring\x3e"),
+            ("#include cmath", "#include \x3ccmath\x3e"),
+            ("#include cctype", "#include \x3ccctype\x3e"),
+            ("#include algorithm", "#include \x3calgorithm\x3e"),
+            ("#include string", "#include \x3cstring\x3e"),
+            ("#include sstream", "#include \x3csstream\x3e"),
+            ("#include vector", "#include \x3cvector\x3e"),
+            ("#include map", "#include \x3cmap\x3e"),
+            ("#include mutex", "#include \x3cmutex\x3e"),
+            ("#include thread", "#include \x3cthread\x3e"),
+            ("#include atomic", "#include \x3catomic\x3e"),
+            ("std::atomicint", "std::atomic\x3cint\x3e"),
+            ("std::atomicbool", "std::atomic\x3cbool\x3e"),
+            ("std::mapint, AbsInfoCache", "std::map\x3cint, AbsInfoCache\x3e"),
+            ("std::mapstd::string, OutputSpec", "std::map\x3cstd::string, OutputSpec\x3e"),
+            ("std::vectorMapEntry", "std::vector\x3cMapEntry\x3e"),
+            ("std::vectorunsigned char", "std::vector\x3cunsigned char\x3e"),
+            ("std::vectorchar", "std::vector\x3cchar\x3e"),
+            ("std::lock_guardstd::mutex", "std::lock_guard\x3cstd::mutex\x3e"),
+            ("std::max0.0, std::min1.0,", "std::max(0.0, std::min(1.0,"),
+            ("double)(maxIn - minIn)))", "double)(maxIn - minIn)))"),
+          ]
+          for a, b in fixes: s = s.replace(a, b)
+          open(p, "w").write(s)
+          '
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
       - name: Build Debug APK
