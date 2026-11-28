@@ -2,6 +2,7 @@ package com.eastonseidel.joyncon.service
 
 import android.content.Context
 import android.hardware.input.InputManager
+import android.view.InputDevice
 import com.eastonseidel.joyncon.joycon.JoyConIds
 import com.eastonseidel.joyncon.model.JoyConRole
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,12 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class NativeConnectionState(val leftSeen: Boolean = false, val rightSeen: Boolean = false)
 
-/**
- * Zero-permission, InputManager-only connection signal. Watches Android's InputDeviceListener for
- * the whole process lifetime (from [init]), so the UI reflects Joy-Cons connecting/disconnecting
- * even before [MergeForegroundService] is started; the service reacts to [state] rather than
- * listening itself.
- */
 object ConnectionState {
     private val _state = MutableStateFlow(NativeConnectionState())
     val state: StateFlow<NativeConnectionState> = _state
@@ -38,15 +33,38 @@ object ConnectionState {
         if (!::inputManager.isInitialized) return
         var left = false
         var right = false
+        val unassigned = mutableListOf<InputDevice>()
+
         for (id in inputManager.inputDeviceIds) {
             val device = inputManager.getInputDevice(id) ?: continue
-            if (device.vendorId != JoyConIds.VENDOR_NINTENDO) continue
-            when (JoyConIds.roleFor(device.productId)) {
+            if (device.isVirtual) continue
+            if (JoyConIds.isVirtualGamepad(device.name, device.vendorId, device.productId)) continue
+
+            val isGamepad = (device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                (device.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            if (!isGamepad) continue
+
+            val explicitRole = if (device.vendorId == JoyConIds.VENDOR_NINTENDO) {
+                JoyConIds.roleFor(device.productId)
+            } else {
+                JoyConIds.inferRoleFromName(device.name)
+            }
+
+            when (explicitRole) {
                 JoyConRole.LEFT -> left = true
                 JoyConRole.RIGHT -> right = true
-                null -> {}
+                null -> unassigned.add(device)
             }
         }
+
+        for (dev in unassigned) {
+            if (!left) {
+                left = true
+            } else if (!right) {
+                right = true
+            }
+        }
+
         _state.value = NativeConnectionState(left, right)
     }
 }
