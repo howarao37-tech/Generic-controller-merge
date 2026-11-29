@@ -52,14 +52,14 @@ jobs:
               if (code == ABS_HAT0X) { g_dpad_left = value \x3c 0; g_dpad_right = value \x3e 0; update_hat_x(); return; }
               if (code == ABS_HAT0Y) { g_dpad_up = value \x3c 0; g_dpad_down = value \x3e 0; update_hat_y(); return; }
               std::string outName;
-              if (role == ROLE_RIGHT) {
-                  if (code == ABS_Z || code == ABS_RX || code == ABS_X) outName = "RIGHT_STICK_X";
-                  else if (code == ABS_RZ || code == ABS_RY || code == ABS_Y) outName = "RIGHT_STICK_Y";
-                  else if (code == ABS_GAS || code == ABS_BRAKE) outName = "TRIGGER_ZR_AXIS";
+              if (code == ABS_Z || code == ABS_BRAKE) outName = "TRIGGER_ZL_AXIS";
+              else if (code == ABS_RZ || code == ABS_GAS) outName = "TRIGGER_ZR_AXIS";
+              else if (role == ROLE_RIGHT) {
+                  if (code == ABS_RX || code == ABS_X) outName = "RIGHT_STICK_X";
+                  else if (code == ABS_RY || code == ABS_Y) outName = "RIGHT_STICK_Y";
               } else {
-                  if (code == ABS_X) outName = "LEFT_STICK_X";
-                  else if (code == ABS_Y) outName = "LEFT_STICK_Y";
-                  else if (code == ABS_BRAKE || code == ABS_Z || code == ABS_RZ || code == ABS_GAS) outName = "TRIGGER_ZL_AXIS";
+                  if (code == ABS_X || code == ABS_RX) outName = "LEFT_STICK_X";
+                  else if (code == ABS_Y || code == ABS_RY) outName = "LEFT_STICK_Y";
               }'''
           s = s.replace("void handle_abs(int role, int code, int value, DeviceCtx &ctx) {\n    std::string outName = find_output_for(role, 1, code);", fb_abs, 1)
           trig_old = "    double norm = (double) (value - minIn) / (double) (maxIn - minIn);"
