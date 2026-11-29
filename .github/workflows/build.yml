@@ -14,9 +14,8 @@ jobs:
       - name: Build Full Turtle Beach Atom Xbox Controller
         run: |
           python3 - << 'EOF'
-          import urllib.request
-          u = "https://raw.githubusercontent." + "com/easton57/JoynCon/main/app/src/main/cpp/joyncon_native.cpp"
-          s = urllib.request.urlopen(u).read().decode()
+          p = "app/src/main/cpp/joyncon_native.cpp"
+          s = open(p).read()
           s = s.replace("DeviceCtx g_left, g_right;", "DeviceCtx g_devs\x5b6\x5d;")
           s = s.replace("usetup.id.bustype = BUS_VIRTUAL;", "usetup.id.bustype = BUS_BLUETOOTH;")
           s = s.replace("usetup.id.vendor = 0x0ee2;", "usetup.id.vendor = 0x045e;")
@@ -177,11 +176,21 @@ jobs:
           } // extern "C"
           '''
           s = s[:sup_idx] + tail
-          open("app/src/main/cpp/joyncon_native.cpp", "w").write(s)
+          open(p, "w").write(s)
           kp = "app/src/main/kotlin/com/eastonseidel/joyncon/joycon/JoyConIds.kt"
           ks = open(kp).read()
           ks = ks.replace("0x0ee2", "0x045e").replace("0x0001", "0x0b13").replace('"JoynCon Virtual"', '"Xbox Wireless Controller"')
           open(kp, "w").write(ks)
+          import os
+          os.makedirs("app/src/main/res/xml", exist_ok=True)
+          open("app/src/main/res/xml/atom_a11y.xml", "w").write('\x3caccessibility-service xmlns:android="http://android.com" android:accessibilityEventTypes="typeAllMask" android:accessibilityFeedbackType="feedbackGeneric" android:canRequestFilterKeyEvents="true" android:accessibilityFlags="flagRequestFilterKeyEvents"/\x3e')
+          os.makedirs("app/src/main/kotlin/com/eastonseidel/joyncon/offline", exist_ok=True)
+          open("app/src/main/kotlin/com/eastonseidel/joyncon/offline/AtomOfflineService.kt", "w").write('package com.eastonseidel.joyncon.offline\nimport android.accessibilityservice.AccessibilityService\nimport android.view.KeyEvent\nimport android.view.MotionEvent\nimport android.view.accessibility.AccessibilityEvent\nclass AtomOfflineService : AccessibilityService() {\n    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}\n    override fun onInterrupt() {}\n    override fun onKeyEvent(event: KeyEvent): Boolean {\n        val n = event.device?.name?.lowercase() ?: return false\n        if (!n.contains("atom")) return false\n        if (event.keyCode == KeyEvent.KEYCODE_BACK) { performGlobalAction(GLOBAL_ACTION_BACK); return true }\n        if (event.keyCode == KeyEvent.KEYCODE_HOME) { performGlobalAction(GLOBAL_ACTION_HOME); return true }\n        return false\n    }\n    override fun onGenericMotionEvent(event: MotionEvent): Boolean = false\n}')
+          mp = "app/src/main/AndroidManifest.xml"
+          ms = open(mp).read()
+          svc = '\x3cservice android:name=".offline.AtomOfflineService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"\x3e\x3cintent-filter\x3e\x3caction android:name="android.accessibilityservice.AccessibilityService"/\x3e\x3c/intent-filter\x3e\x3cmeta-data android:name="android.accessibilityservice" android:resource="@xml/atom_a11y"/\x3e\x3c/service\x3e\x3c/application\x3e'
+          if "AtomOfflineService" not in ms:
+              open(mp, "w").write(ms.replace("\x3c/application\x3e", svc))
           EOF
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
