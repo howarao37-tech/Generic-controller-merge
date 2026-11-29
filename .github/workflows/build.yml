@@ -195,7 +195,8 @@ jobs:
               if '"JoynCon"' in kt:
                   open(kf, "w").write(kt.replace('"JoynCon"', '"The Atom Fix"'))
           sp = "app/src/main/res/values/strings.xml"
-          open(sp, "w").write(open(sp).read().replace("\x3cstring name=\"app_name\"\x3eJoynCon\x3c/string\x3e", "\x3cstring name=\"app_name\"\x3eThe Atom Fix\x3c/string\x3e"))
+          st = open(sp).read()
+          open(sp, "w").write(st.replace("JoynCon", "The Atom Fix"))
           ma = "app/src/main/kotlin/com/eastonseidel/joyncon/MainActivity.kt"
           ms_kt = open(ma).read()
           guide = 'super.onCreate(savedInstanceState)\n        val p = getSharedPreferences("atom_fix", 0)\n        if (!p.getBoolean("seen", false)) { android.app.AlertDialog.Builder(this).setTitle("The Atom Fix - Android 16+ Setup").setMessage("1. Start Shizuku via Wireless Debugging (works offline after starting).\\n2. Pair Atom R first, then Turtle Beach Atom in Bluetooth.\\n3. Tap Start merge service until both halves turn green.\\n4. Set Battery to Unrestricted so Android keeps the merge active.").setPositiveButton("Got it") { _, _ -\x3e p.edit().putBoolean("seen", true).apply() }.show() }'
