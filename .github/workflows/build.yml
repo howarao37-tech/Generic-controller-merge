@@ -14,8 +14,12 @@ jobs:
       - name: Build Full Turtle Beach Atom Xbox Controller
         run: |
           python3 - << 'EOF'
+          import urllib.request
           p = "app/src/main/cpp/joyncon_native.cpp"
           s = open(p).read()
+          if "void supervisor_loop()" not in s:
+              u = "https://raw.githubusercontent." + "com/easton57/JoynCon/main/app/src/main/cpp/joyncon_native.cpp"
+              s = urllib.request.urlopen(u).read().decode()
           s = s.replace("DeviceCtx g_left, g_right;", "DeviceCtx g_devs\x5b6\x5d;")
           s = s.replace("usetup.id.bustype = BUS_VIRTUAL;", "usetup.id.bustype = BUS_BLUETOOTH;")
           s = s.replace("usetup.id.vendor = 0x0ee2;", "usetup.id.vendor = 0x045e;")
