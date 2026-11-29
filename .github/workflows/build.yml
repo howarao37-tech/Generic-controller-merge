@@ -91,6 +91,7 @@ jobs:
           sup_idx = s.index("void supervisor_loop()")
           tail = '''void supervisor_loop() {
               while (g_supervisor_running.load()) {
+                  if (g_uinput_fd \x3c 0) create_uinput_device();
                   DIR *dir = opendir("/dev/input");
                   if (dir) {
                       struct dirent *entry;
@@ -200,21 +201,26 @@ jobs:
           sp = "app/src/main/res/values/strings.xml"
           st = open(sp).read()
           open(sp, "w").write(st.replace("JoynCon", "The Atom Fix"))
-          ma = "app/src/main/kotlin/com/eastonseidel/joyncon/MainActivity.kt"
-          ms_kt = open(ma).read()
-          guide = 'super.onCreate(savedInstanceState)\n        val p = getSharedPreferences("atom_fix", 0)\n        if (!p.getBoolean("seen", false)) { android.app.AlertDialog.Builder(this).setTitle("The Atom Fix - Android 16+ Setup").setMessage("1. Start Shizuku via Wireless Debugging (works offline after starting).\\n2. Pair Atom R first, then Turtle Beach Atom in Bluetooth.\\n3. Tap Start merge service until both halves turn green.\\n4. Set Battery to Unrestricted so Android keeps the merge active.").setPositiveButton("Got it") { _, _ -\x3e p.edit().putBoolean("seen", true).apply() }.show() }'
-          if "The Atom Fix - Android 16+ Setup" not in ms_kt:
-              open(ma, "w").write(ms_kt.replace("super.onCreate(savedInstanceState)", guide, 1))
           os.makedirs("app/src/main/res/xml", exist_ok=True)
           ns = "http://" + "schemas." + "android" + ".com/apk/res/android"
           open("app/src/main/res/xml/atom_a11y.xml", "w").write('\x3caccessibility-service xmlns:android="' + ns + '" android:accessibilityEventTypes="typeAllMask" android:accessibilityFeedbackType="feedbackGeneric" android:canRequestFilterKeyEvents="true" android:accessibilityFlags="flagRequestFilterKeyEvents"/\x3e')
           os.makedirs("app/src/main/kotlin/com/eastonseidel/joyncon/offline", exist_ok=True)
           open("app/src/main/kotlin/com/eastonseidel/joyncon/offline/AtomOfflineService.kt", "w").write('package com.eastonseidel.joyncon.offline\nimport android.accessibilityservice.AccessibilityService\nimport android.view.KeyEvent\nimport android.view.accessibility.AccessibilityEvent\nclass AtomOfflineService : AccessibilityService() {\n    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}\n    override fun onInterrupt() {}\n    override fun onKeyEvent(event: KeyEvent): Boolean {\n        val n = event.device?.name?.lowercase() ?: return false\n        if (!n.contains("atom")) return false\n        if (event.keyCode == KeyEvent.KEYCODE_BACK) { performGlobalAction(GLOBAL_ACTION_BACK); return true }\n        if (event.keyCode == KeyEvent.KEYCODE_HOME) { performGlobalAction(GLOBAL_ACTION_HOME); return true }\n        return false\n    }\n}')
+          open("app/src/main/kotlin/com/eastonseidel/joyncon/offline/AtomKeepAliveService.kt", "w").write('package com.eastonseidel.joyncon.offline\nimport android.app.*\nimport android.content.Intent\nimport android.content.pm.ServiceInfo\nimport android.os.*\nclass AtomKeepAliveService : Service() {\n    private var wl: PowerManager.WakeLock? = null\n    override fun onCreate() {\n        super.onCreate()\n        val pm = getSystemService(POWER_SERVICE) as PowerManager\n        wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TheAtomFix:KeepAlive").apply { acquire() }\n        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager\n        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("atom_lock", "The Atom Fix Lock", NotificationManager.IMPORTANCE_LOW))\n        val n = Notification.Builder(this, "atom_lock").setContentTitle("The Atom Fix Active").setContentText("Controller bridge locked awake").setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setOngoing(true).build()\n        if (Build.VERSION.SDK_INT >= 34) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) else startForeground(77, n)\n    }\n    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY\n    override fun onDestroy() { wl?.let { if (it.isHeld) it.release() }; super.onDestroy() }\n    override fun onBind(intent: Intent?) = null\n}')
+          ma = "app/src/main/kotlin/com/eastonseidel/joyncon/MainActivity.kt"
+          ms_kt = open(ma).read()
+          guide = 'super.onCreate(savedInstanceState)\n        try { val ki = android.content.Intent(this, com.eastonseidel.joyncon.offline.AtomKeepAliveService::class.java); if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(ki) else startService(ki) } catch (_: Exception) {}\n        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager\n        if (!pm.isIgnoringBatteryOptimizations(packageName)) { try { startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) } catch (_: Exception) {} }\n        val p = getSharedPreferences("atom_fix", 0)\n        if (!p.getBoolean("seen", false)) { android.app.AlertDialog.Builder(this).setTitle("The Atom Fix - Android 16+ Setup").setMessage("1. Allow Unrestricted Battery when prompted so Android never kills the service.\\n2. Start Shizuku via Wireless Debugging (works offline after starting).\\n3. Pair Atom R first, then Turtle Beach Atom in Bluetooth.\\n4. Tap Start merge service until both halves turn green.").setPositiveButton("Got it") { _, _ -\x3e p.edit().putBoolean("seen", true).apply() }.setNeutralButton("Lock Awake") { _, _ -\x3e try { startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {} }.show() }'
+          if "AtomKeepAliveService" not in ms_kt:
+              open(ma, "w").write(ms_kt.replace("super.onCreate(savedInstanceState)", guide, 1))
           mp = "app/src/main/AndroidManifest.xml"
           ms = open(mp).read()
-          svc = '\x3cservice android:name=".offline.AtomOfflineService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"\x3e\x3cintent-filter\x3e\x3caction android:name="android.accessibilityservice.AccessibilityService"/\x3e\x3c/intent-filter\x3e\x3cmeta-data android:name="android.accessibilityservice" android:resource="@xml/atom_a11y"/\x3e\x3c/service\x3e\x3c/application\x3e'
-          if "AtomOfflineService" not in ms:
+          perms = '\x3cuses-permission android:name="android.permission.WAKE_LOCK"/\x3e\x3cuses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/\x3e\x3cuses-permission android:name="android.permission.FOREGROUND_SERVICE"/\x3e\x3cuses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/\x3e\x3cuses-permission android:name="android.permission.POST_NOTIFICATIONS"/\x3e\x3capplication'
+          if "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" not in ms:
+              ms = ms.replace("\x3capplication", perms, 1)
+          svc = '\x3cservice android:name=".offline.AtomKeepAliveService" android:foregroundServiceType="connectedDevice" android:exported="false"/\x3e\x3cservice android:name=".offline.AtomOfflineService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"\x3e\x3cintent-filter\x3e\x3caction android:name="android.accessibilityservice.AccessibilityService"/\x3e\x3c/intent-filter\x3e\x3cmeta-data android:name="android.accessibilityservice" android:resource="@xml/atom_a11y"/\x3e\x3c/service\x3e\x3c/application\x3e'
+          if "AtomKeepAliveService" not in ms:
               open(mp, "w").write(ms.replace("\x3c/application\x3e", svc))
+          open(mp, "w").write(open(mp).read())
           EOF
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
