@@ -22,7 +22,7 @@ jobs:
           s = s.replace("usetup.id.vendor = 0x0ee2;", "usetup.id.vendor = 0x045e;")
           s = s.replace("usetup.id.product = 0x0001;", "usetup.id.product = 0x0b13;")
           s = s.replace('"JoynCon Virtual Gamepad"', '"Xbox Wireless Controller"')
-          s = s.replace("{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}", "{ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y}")
+          s = s.replace("{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}", "{ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y, ABS_GAS, ABS_BRAKE}")
           fb_key = '''std::string outName = find_output_for(role, 0, code);
               if (outName.empty()) {
                   switch (code) {
@@ -52,24 +52,32 @@ jobs:
               if (code == ABS_HAT0X) { g_dpad_left = value \x3c 0; g_dpad_right = value \x3e 0; update_hat_x(); return; }
               if (code == ABS_HAT0Y) { g_dpad_up = value \x3c 0; g_dpad_down = value \x3e 0; update_hat_y(); return; }
               std::string outName = find_output_for(role, 1, code);
-              if (outName.empty()) {
+              if (role == ROLE_RIGHT && (code == ABS_X || code == ABS_RX)) outName = "RIGHT_STICK_X";
+              else if (role == ROLE_RIGHT && (code == ABS_Y || code == ABS_RY)) outName = "RIGHT_STICK_Y";
+              else if (code == ABS_BRAKE || (role == ROLE_LEFT && (code == ABS_Z || code == ABS_RZ))) outName = "TRIGGER_ZL_AXIS";
+              else if (code == ABS_GAS || (role == ROLE_RIGHT && (code == ABS_Z || code == ABS_RZ))) outName = "TRIGGER_ZR_AXIS";
+              else if (outName.empty()) {
                   if (code == ABS_X) outName = "LEFT_STICK_X";
                   else if (code == ABS_Y) outName = "LEFT_STICK_Y";
-                  else if (code == ABS_RX || code == ABS_Z) outName = (ctx.absInfo.count(ABS_RX) ? "RIGHT_STICK_X" : "TRIGGER_ZL_AXIS");
-                  else if (code == ABS_RY || code == ABS_RZ) outName = (ctx.absInfo.count(ABS_RY) ? "RIGHT_STICK_Y" : "TRIGGER_ZR_AXIS");
-                  else if (code == ABS_GAS) outName = "TRIGGER_ZR_AXIS";
-                  else if (code == ABS_BRAKE) outName = "TRIGGER_ZL_AXIS";
+                  else if (code == ABS_RX) outName = "RIGHT_STICK_X";
+                  else if (code == ABS_RY) outName = "RIGHT_STICK_Y";
+                  else if (code == ABS_Z) outName = "TRIGGER_ZL_AXIS";
+                  else if (code == ABS_RZ) outName = "TRIGGER_ZR_AXIS";
               }'''
           s = s.replace("void handle_abs(int role, int code, int value, DeviceCtx &ctx) {\n    std::string outName = find_output_for(role, 1, code);", fb_abs, 1)
           trig_old = "    double norm = (double) (value - minIn) / (double) (maxIn - minIn);"
           trig_new = '''    if (spec.kind == OutKind::TRIGGER_L_AXIS || spec.kind == OutKind::TRIGGER_R_AXIS) {
                   double tn = (double) (value - minIn) / (double) (maxIn - minIn);
                   if (tn \x3c 0.0) tn = 0.0; if (tn \x3e 1.0) tn = 1.0;
-                  emit(EV_ABS, (spec.kind == OutKind::TRIGGER_L_AXIS) ? ABS_Z : ABS_RZ, (int) std::lround(tn * 255.0));
+                  int tv = (int) std::lround(tn * 255.0);
+                  emit(EV_ABS, (spec.kind == OutKind::TRIGGER_L_AXIS) ? ABS_Z : ABS_RZ, tv);
+                  emit(EV_ABS, (spec.kind == OutKind::TRIGGER_L_AXIS) ? ABS_BRAKE : ABS_GAS, tv);
                   emit(EV_SYN, SYN_REPORT, 0); return;
               }
               double norm = (double) (value - minIn) / (double) (maxIn - minIn);'''
           s = s.replace(trig_old, trig_new, 1)
+          s = s.replace("setup_abs(ABS_Z, 0, 255, 0);", "setup_abs(ABS_Z, 0, 255, 0); setup_abs(ABS_BRAKE, 0, 255, 0);")
+          s = s.replace("setup_abs(ABS_RZ, 0, 255, 0);", "setup_abs(ABS_RZ, 0, 255, 0); setup_abs(ABS_GAS, 0, 255, 0);")
           sup_idx = s.index("void supervisor_loop()")
           tail = '''void supervisor_loop() {
               while (g_supervisor_running.load()) {
@@ -93,7 +101,7 @@ jobs:
                               for (int c = BTN_DPAD_UP; c \x3c= BTN_DPAD_RIGHT; c++) if ((kb\x5bc/8\x5d \x3e\x3e (c%8)) & 1) hasGp = true;
                           }
                           if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(ab)), ab) \x3e= 0) {
-                              for (int c : {ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y}) if ((ab\x5bc/8\x5d \x3e\x3e (c%8)) & 1) hasGp = true;
+                              for (int c : {ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y, ABS_GAS, ABS_BRAKE}) if ((ab\x5bc/8\x5d \x3e\x3e (c%8)) & 1) hasGp = true;
                           }
                           if (!hasGp) { close(fd); continue; }
                           std::string dn(256, 0); int nl = ioctl(fd, EVIOCGNAME(255), &dn.front());
