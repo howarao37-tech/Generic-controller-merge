@@ -11,7 +11,7 @@ jobs:
           java-version: '17'
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-      - name: Build Turtle Beach Atom Xbox Layout
+      - name: Build Full Turtle Beach Atom Xbox Controller
         run: |
           python3 - << 'EOF'
           import urllib.request
@@ -24,7 +24,7 @@ jobs:
           s = s.replace('"JoynCon Virtual Gamepad"', '"Xbox Wireless Controller"')
           s = s.replace("{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}", "{ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y, ABS_GAS, ABS_BRAKE}")
           fb_key = '''std::string outName = find_output_for(role, 0, code);
-              if (outName.empty()) {
+              if (outName.empty() || outName == "UNMAPPED") {
                   switch (code) {
                       case BTN_SOUTH: outName = "BUTTON_A"; break;
                       case BTN_EAST: outName = "BUTTON_B"; break;
@@ -51,18 +51,15 @@ jobs:
           fb_abs = '''void handle_abs(int role, int code, int value, DeviceCtx &ctx) {
               if (code == ABS_HAT0X) { g_dpad_left = value \x3c 0; g_dpad_right = value \x3e 0; update_hat_x(); return; }
               if (code == ABS_HAT0Y) { g_dpad_up = value \x3c 0; g_dpad_down = value \x3e 0; update_hat_y(); return; }
-              std::string outName = find_output_for(role, 1, code);
+              std::string outName;
               if (role == ROLE_RIGHT) {
-                  bool hasXY = ctx.absInfo.count(ABS_X) && ctx.absInfo.count(ABS_Y);
-                  bool hasRXRY = ctx.absInfo.count(ABS_RX) && ctx.absInfo.count(ABS_RY);
-                  if (hasXY && (code == ABS_X || code == ABS_Y)) outName = (code == ABS_X) ? "RIGHT_STICK_X" : "RIGHT_STICK_Y";
-                  else if (hasRXRY && (code == ABS_RX || code == ABS_RY)) outName = (code == ABS_RX) ? "RIGHT_STICK_X" : "RIGHT_STICK_Y";
-                  else if (!hasXY && !hasRXRY && (code == ABS_Z || code == ABS_RZ)) outName = (code == ABS_Z) ? "RIGHT_STICK_X" : "RIGHT_STICK_Y";
-                  else if (code == ABS_Z || code == ABS_RZ || code == ABS_GAS || code == ABS_BRAKE) outName = "TRIGGER_ZR_AXIS";
+                  if (code == ABS_Z || code == ABS_RX || code == ABS_X) outName = "RIGHT_STICK_X";
+                  else if (code == ABS_RZ || code == ABS_RY || code == ABS_Y) outName = "RIGHT_STICK_Y";
+                  else if (code == ABS_GAS || code == ABS_BRAKE) outName = "TRIGGER_ZR_AXIS";
               } else {
                   if (code == ABS_X) outName = "LEFT_STICK_X";
                   else if (code == ABS_Y) outName = "LEFT_STICK_Y";
-                  else if (code == ABS_Z || code == ABS_RZ || code == ABS_BRAKE || code == ABS_GAS) outName = "TRIGGER_ZL_AXIS";
+                  else if (code == ABS_BRAKE || code == ABS_Z || code == ABS_RZ || code == ABS_GAS) outName = "TRIGGER_ZL_AXIS";
               }'''
           s = s.replace("void handle_abs(int role, int code, int value, DeviceCtx &ctx) {\n    std::string outName = find_output_for(role, 1, code);", fb_abs, 1)
           trig_old = "    double norm = (double) (value - minIn) / (double) (maxIn - minIn);"
