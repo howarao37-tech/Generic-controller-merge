@@ -1,4 +1,4 @@
-name: Build Debug APK
+name: Build The Atom Fix APK
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -11,7 +11,7 @@ jobs:
           java-version: '17'
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-      - name: Build Full Turtle Beach Atom Xbox Controller
+      - name: Build The Atom Fix Full Xbox Controller
         run: |
           python3 - << 'EOF'
           import urllib.request
@@ -54,6 +54,7 @@ jobs:
           s = s.replace("setup_abs(ABS_Z, 0, 255, 0);", "setup_abs(ABS_BRAKE, 0, 255, 0);")
           s = s.replace("setup_abs(ABS_RZ, 0, 255, 0);", "setup_abs(ABS_GAS, 0, 255, 0);")
           s = s.replace("ABS_RX", "ABS_Z").replace("ABS_RY", "ABS_RZ")
+          s = s.replace("g_deadzone", "0.0")
           fb_abs = '''void handle_abs(int role, int code, int value, DeviceCtx &ctx) {
               if (code == ABS_HAT0X) { g_dpad_left = value \x3c 0; g_dpad_right = value \x3e 0; update_hat_x(); return; }
               if (code == ABS_HAT0Y) { g_dpad_up = value \x3c 0; g_dpad_down = value \x3e 0; update_hat_y(); return; }
@@ -79,8 +80,7 @@ jobs:
                   emit(EV_SYN, SYN_REPORT, 0); return;
               }
               double norm = (double) (value - minIn) / (double) (maxIn - minIn);
-              double c = (norm * 2.0 - 1.0) * 1.45;
-              if (std::abs(c) \x3c 0.12) c = 0.0;
+              double c = (norm * 2.0 - 1.0) * 1.90;
               if (c \x3c -1.0) c = -1.0; if (c \x3e 1.0) c = 1.0;
               norm = (c + 1.0) * 0.5;'''
           s = s.replace(trig_old, trig_new, 1)
@@ -189,9 +189,21 @@ jobs:
           ks = open(kp).read()
           ks = ks.replace("0x0ee2", "0x045e").replace("0x0001", "0x0b13").replace('"JoynCon Virtual"', '"Xbox Wireless Controller"')
           open(kp, "w").write(ks)
-          import os
+          import os, glob
+          for kf in glob.glob("app/src/main/kotlin/**/*.kt", recursive=True):
+              kt = open(kf).read()
+              if '"JoynCon"' in kt:
+                  open(kf, "w").write(kt.replace('"JoynCon"', '"The Atom Fix"'))
+          sp = "app/src/main/res/values/strings.xml"
+          open(sp, "w").write(open(sp).read().replace("\x3cstring name=\"app_name\"\x3eJoynCon\x3c/string\x3e", "\x3cstring name=\"app_name\"\x3eThe Atom Fix\x3c/string\x3e"))
+          ma = "app/src/main/kotlin/com/eastonseidel/joyncon/MainActivity.kt"
+          ms_kt = open(ma).read()
+          guide = 'super.onCreate(savedInstanceState)\n        val p = getSharedPreferences("atom_fix", 0)\n        if (!p.getBoolean("seen", false)) { android.app.AlertDialog.Builder(this).setTitle("The Atom Fix - Android 16+ Setup").setMessage("1. Start Shizuku via Wireless Debugging (works offline after starting).\\n2. Pair Atom R first, then Turtle Beach Atom in Bluetooth.\\n3. Tap Start merge service until both halves turn green.\\n4. Set Battery to Unrestricted so Android keeps the merge active.").setPositiveButton("Got it") { _, _ -\x3e p.edit().putBoolean("seen", true).apply() }.show() }'
+          if "The Atom Fix - Android 16+ Setup" not in ms_kt:
+              open(ma, "w").write(ms_kt.replace("super.onCreate(savedInstanceState)", guide, 1))
           os.makedirs("app/src/main/res/xml", exist_ok=True)
-          open("app/src/main/res/xml/atom_a11y.xml", "w").write('\x3caccessibility-service xmlns:android="http://android.com" android:accessibilityEventTypes="typeAllMask" android:accessibilityFeedbackType="feedbackGeneric" android:canRequestFilterKeyEvents="true" android:accessibilityFlags="flagRequestFilterKeyEvents"/\x3e')
+          ns = "http://" + "schemas." + "android" + ".com/apk/res/android"
+          open("app/src/main/res/xml/atom_a11y.xml", "w").write('\x3caccessibility-service xmlns:android="' + ns + '" android:accessibilityEventTypes="typeAllMask" android:accessibilityFeedbackType="feedbackGeneric" android:canRequestFilterKeyEvents="true" android:accessibilityFlags="flagRequestFilterKeyEvents"/\x3e')
           os.makedirs("app/src/main/kotlin/com/eastonseidel/joyncon/offline", exist_ok=True)
           open("app/src/main/kotlin/com/eastonseidel/joyncon/offline/AtomOfflineService.kt", "w").write('package com.eastonseidel.joyncon.offline\nimport android.accessibilityservice.AccessibilityService\nimport android.view.KeyEvent\nimport android.view.accessibility.AccessibilityEvent\nclass AtomOfflineService : AccessibilityService() {\n    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}\n    override fun onInterrupt() {}\n    override fun onKeyEvent(event: KeyEvent): Boolean {\n        val n = event.device?.name?.lowercase() ?: return false\n        if (!n.contains("atom")) return false\n        if (event.keyCode == KeyEvent.KEYCODE_BACK) { performGlobalAction(GLOBAL_ACTION_BACK); return true }\n        if (event.keyCode == KeyEvent.KEYCODE_HOME) { performGlobalAction(GLOBAL_ACTION_HOME); return true }\n        return false\n    }\n}')
           mp = "app/src/main/AndroidManifest.xml"
@@ -207,5 +219,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Generic-Controller-Merge-APK
+          name: The-Atom-Fix-APK
           path: app/build/outputs/apk/debug/app-debug.apk
