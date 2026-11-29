@@ -54,6 +54,7 @@ jobs:
           s = s.replace("setup_abs(ABS_Z, 0, 255, 0);", "setup_abs(ABS_BRAKE, 0, 255, 0);")
           s = s.replace("setup_abs(ABS_RZ, 0, 255, 0);", "setup_abs(ABS_GAS, 0, 255, 0);")
           s = s.replace("ABS_RX", "ABS_Z").replace("ABS_RY", "ABS_RZ")
+          s = s.replace(", 1000);", ", 0);").replace(", 128);", ", 0);")
           s = s.replace("g_deadzone", "0.0")
           fb_abs = '''void handle_abs(int role, int code, int value, DeviceCtx &ctx) {
               if (code == ABS_HAT0X) { g_dpad_left = value \x3c 0; g_dpad_right = value \x3e 0; update_hat_x(); return; }
@@ -80,9 +81,11 @@ jobs:
                   emit(EV_SYN, SYN_REPORT, 0); return;
               }
               double norm = (double) (value - minIn) / (double) (maxIn - minIn);
-              double c = (norm * 2.0 - 1.0) * 1.90;
+              double c = (norm * 2.0 - 1.0) * 1.55;
               if (c \x3c -1.0) c = -1.0; if (c \x3e 1.0) c = 1.0;
-              norm = (c + 1.0) * 0.5;'''
+              int sv = (int) std::lround(c * 32767.0);
+              int ac = (spec.kind == OutKind::STICK_LX) ? ABS_X : (spec.kind == OutKind::STICK_LY) ? ABS_Y : (spec.kind == OutKind::STICK_RX) ? ABS_Z : ABS_RZ;
+              emit(EV_ABS, ac, sv); emit(EV_SYN, SYN_REPORT, 0); return;'''
           s = s.replace(trig_old, trig_new, 1)
           s = s.replace("g_uinput_fd = fd;", "g_uinput_fd = fd; emit(EV_ABS, ABS_BRAKE, 0); emit(EV_ABS, ABS_GAS, 0); emit(EV_ABS, ABS_Z, 0); emit(EV_ABS, ABS_RZ, 0); emit(EV_SYN, SYN_REPORT, 0);")
           sup_idx = s.index("void supervisor_loop()")
