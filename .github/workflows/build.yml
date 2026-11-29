@@ -22,7 +22,7 @@ jobs:
           s = s.replace("usetup.id.vendor = 0x0ee2;", "usetup.id.vendor = 0x045e;")
           s = s.replace("usetup.id.product = 0x0001;", "usetup.id.product = 0x0b13;")
           s = s.replace('"JoynCon Virtual Gamepad"', '"Xbox Wireless Controller"')
-          s = s.replace("{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}", "{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y, ABS_GAS, ABS_BRAKE}")
+          s = s.replace("{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}", "{ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y, ABS_GAS, ABS_BRAKE}")
           fb_key = '''std::string outName = find_output_for(role, 0, code);
               if (outName.empty() || outName == "UNMAPPED") {
                   switch (code) {
@@ -74,9 +74,10 @@ jobs:
               }
               double norm = (double) (value - minIn) / (double) (maxIn - minIn);'''
           s = s.replace(trig_old, trig_new, 1)
-          s = s.replace("setup_abs(ABS_Z, 0, 255, 0);", "setup_abs(ABS_BRAKE, 0, 255, 0);")
-          s = s.replace("setup_abs(ABS_RZ, 0, 255, 0);", "setup_abs(ABS_GAS, 0, 255, 0);")
-          s = s.replace("g_uinput_fd = fd;", "g_uinput_fd = fd; emit(EV_ABS, ABS_BRAKE, 0); emit(EV_ABS, ABS_GAS, 0); emit(EV_ABS, ABS_RX, 0); emit(EV_ABS, ABS_RY, 0); emit(EV_SYN, SYN_REPORT, 0);")
+          s = s.replace("setup_abs(ABS_Z, 0, 255, 0);", "setup_abs(ABS_Z, -32767, 32767, 1000); setup_abs(ABS_BRAKE, 0, 255, 0);")
+          s = s.replace("setup_abs(ABS_RZ, 0, 255, 0);", "setup_abs(ABS_RZ, -32767, 32767, 1000); setup_abs(ABS_GAS, 0, 255, 0);")
+          s = s.replace("int outCode = (spec.kind == OutKind::STICK_LX) ? ABS_X : (spec.kind == OutKind::STICK_LY) ? ABS_Y : (spec.kind == OutKind::STICK_RX) ? ABS_RX : ABS_RY;", "int outCode = (spec.kind == OutKind::STICK_LX) ? ABS_X : (spec.kind == OutKind::STICK_LY) ? ABS_Y : (spec.kind == OutKind::STICK_RX) ? ABS_Z : ABS_RZ;")
+          s = s.replace("g_uinput_fd = fd;", "g_uinput_fd = fd; emit(EV_ABS, ABS_BRAKE, 0); emit(EV_ABS, ABS_GAS, 0); emit(EV_ABS, ABS_Z, 0); emit(EV_ABS, ABS_RZ, 0); emit(EV_SYN, SYN_REPORT, 0);")
           sup_idx = s.index("void supervisor_loop()")
           tail = '''void supervisor_loop() {
               while (g_supervisor_running.load()) {
