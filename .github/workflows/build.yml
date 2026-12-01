@@ -207,7 +207,8 @@ jobs:
           ubs = ubs.replace("nativeStopMerge()", "// keep alive").replace("System.exit(0)", "// keep alive")
           open(ub, "w").write(ubs)
           sp = "app/src/main/res/values/strings.xml"
-          open(sp, "w").write(open(sp).read().replace("JoynCon", "The Atom Fix"))
+          st = open(sp).read()
+          open(sp, "w").write(st.replace("JoynCon", "The Atom Fix"))
           import os
           os.makedirs("app/src/main/res/xml", exist_ok=True)
           ns = "http://" + "schemas." + "android" + ".com/apk/res/android"
